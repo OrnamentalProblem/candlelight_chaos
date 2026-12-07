@@ -16,7 +16,7 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({ id, size = 64 
       xmlns="http://www.w3.org/2000/svg"
       className="shrink-0 drop-shadow-md"
     >
-      {/* MOM: Slightly rounder figure, medium-length dark blonde hair, Christmas sweater */}
+      {/* Nora: Gemütlich, weihnachtlich gelaunt und mit festlichem Pullover*/}
       {id === 'angelic' && (
         <>
           <circle cx="40" cy="40" r="36" fill="#3a2818" stroke="#facc15" strokeWidth="2.5" />
@@ -60,7 +60,7 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({ id, size = 64 
         </>
       )}
 
-      {/* TEEN: Slim light blonde female figure in hoodie & baggy pants */}
+      {/* Enna: Lang und dünn in Hoodie & weiten Hosen*/}
       {id === 'laser' && (
         <>
           <circle cx="40" cy="40" r="36" fill="#1b1529" stroke="#f43f5e" strokeWidth="2.5" />
@@ -102,7 +102,7 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({ id, size = 64 
         </>
       )}
 
-      {/* DAD: Bald with thick beard, black T-shirt & cargo pants */}
+      {/* Jan: Glatze, Bart, schwarzes T-shirt & Cargohosen*/}
       {id === 'frenzy' && (
         <>
           <circle cx="40" cy="40" r="36" fill="#2c1412" stroke="#fb923c" strokeWidth="2.5" />

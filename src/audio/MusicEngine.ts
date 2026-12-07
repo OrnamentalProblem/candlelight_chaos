@@ -258,6 +258,15 @@ class MusicEngine {
    * 2-second special wind-up), a lowpass filter opens smoothly from muted to
    * full brilliance as the new music builds momentum!
    */
+  
+private shouldLoop(trackId: MusicTrackId): boolean {
+  return !(
+    trackId === 'angelic_tier3' ||
+    trackId === 'laser_tier3' ||
+    trackId === 'frenzy_tier3'
+  );
+}
+
   public transitionTo(
     targetMode: MusicTrackId,
     fadeDurationSec = 1.6,
@@ -353,12 +362,12 @@ class MusicEngine {
 
     busFilter.connect(busGain);
     busGain.connect(this.musicGain);
-
+    
     let mp3Source: AudioBufferSourceNode | null = null;
     if (customEntry) {
       mp3Source = ctx.createBufferSource();
       mp3Source.buffer = customEntry.buffer;
-      mp3Source.loop = true;
+      mp3Source.loop = this.shouldLoop(targetMode);
       mp3Source.connect(busFilter);
       mp3Source.start(now + 0.01);
     }

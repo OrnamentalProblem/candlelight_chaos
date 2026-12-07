@@ -41,50 +41,50 @@ function getMusicBadgeInfo(mode: MusicMode): {
   switch (mode) {
     case 'angelic':
       return {
-        label: 'CATHEDRAL CHOIR & ORGAN',
-        bpm: '114 BPM',
+        label: 'Hymn with choir and organ',
+        bpm: '96 BPM',
         style: 'border-yellow-300/80 bg-yellow-500/25 text-yellow-100 shadow-yellow-400/30',
         intense: true,
       };
     case 'angelic_tier3':
       return {
         label: '★ ULTIMATE MEGA-CHOIR & ORGAN ★',
-        bpm: '126 BPM',
+        bpm: '96 BPM',
         style: 'border-yellow-200 bg-yellow-400/35 text-yellow-50 shadow-yellow-300/40',
         intense: true,
       };
     case 'laser':
       return {
-        label: 'DROP-D NU-METAL RIFF',
-        bpm: '116 BPM',
+        label: 'HyperTechno NU-Metal Riff',
+        bpm: '202 BPM',
         style: 'border-rose-400/80 bg-rose-500/25 text-rose-100 shadow-rose-500/30',
         intense: true,
       };
     case 'laser_tier3':
       return {
-        label: '★ ULTIMATE DROP-C NU-METAL ★',
-        bpm: '128 BPM',
+        label: '★ ULTIMATE HYPERTECHNO DUPSTEP-METAL ★',
+        bpm: '136 BPM',
         style: 'border-rose-200 bg-rose-500/35 text-rose-50 shadow-rose-400/40',
         intense: true,
       };
     case 'frenzy':
       return {
-        label: '212 BPM THRASH METAL!',
-        bpm: '212 BPM',
+        label: 'Thrash Metal Blasts',
+        bpm: '221 BPM',
         style: 'border-orange-400/80 bg-orange-600/30 text-orange-100 shadow-orange-500/30',
         intense: true,
       };
     case 'frenzy_tier3':
       return {
-        label: '★ 236 BPM HYPER-THRASH FINALE ★',
-        bpm: '236 BPM',
+        label: '★ BLOOD-SPATTERING HYPER-THRASH FINALE ★',
+        bpm: '221 BPM',
         style: 'border-red-300 bg-red-600/40 text-red-50 shadow-red-500/40',
         intense: true,
       };
     default:
       return {
         label: 'Sleigh Bell Music Box',
-        bpm: '124 BPM',
+        bpm: '99 BPM',
         style: 'border-amber-200/25 bg-black/50 text-amber-100/90 shadow-black/20',
         intense: false,
       };
@@ -262,7 +262,7 @@ export function App() {
               </div>
             </div>
 
-            {/* Right: Touchpad Toggle, MP3 Mixer, Mute */}
+            {/* Right: Touchpad Toggle, Mute */}
             <div className="pointer-events-auto flex items-center gap-2">
               <button
                 onClick={() => setShowTouchControls((v) => !v)}
@@ -275,13 +275,6 @@ export function App() {
               >
                 <Gamepad2 className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">Touch UI</span>
-              </button>
-              <button
-                onClick={() => setShowMusicGuide(true)}
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-200/25 bg-black/55 px-3 py-2 text-xs font-bold text-amber-100 backdrop-blur-md transition hover:border-amber-300/50 hover:bg-black/75"
-              >
-                <Music2 className="h-3.5 w-3.5 text-amber-300" />
-                <span className="hidden sm:inline">MP3 Mixer</span>
               </button>
               <button
                 onClick={toggleMute}
@@ -452,23 +445,7 @@ export function App() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/35 bg-amber-400/15 px-3.5 py-1 text-xs font-bold text-amber-200">
                 <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                Interactive Christmas Card from {cardSettings.familyName}
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowMusicGuide(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/10 px-3.5 py-1.5 text-xs font-bold text-amber-100 transition hover:bg-amber-400/20"
-                >
-                  <Music2 className="h-3.5 w-3.5 text-amber-300" />
-                  MP3 Mixer &amp; Timings
-                </button>
-                <button
-                  onClick={() => setShowQrStudio(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/35 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25"
-                >
-                  <QrCode className="h-3.5 w-3.5 text-emerald-300" />
-                  Card QR Studio
-                </button>
+                Interactive Christmas Card from Jan, Nora and Enna
               </div>
             </div>
 
@@ -550,8 +527,7 @@ export function App() {
               <p className="text-center text-xs text-amber-100/60">
                 Play with <strong className="text-amber-200">WASD + SPACE</strong> or{' '}
                 <strong className="text-amber-200">Touch Screen</strong> •{' '}
-                <strong className="text-amber-200">SHIFT</strong> to Dash •{' '}
-                <strong className="text-amber-200">{gameTuning.specialWindupSec}s</strong> music blend wind-up!
+                <strong className="text-amber-200">SHIFT</strong> to Dash 
               </p>
             </div>
           </div>
@@ -566,7 +542,7 @@ export function App() {
           <div className="relative w-full max-w-xl overflow-hidden rounded-[32px] border-4 border-[#d4a359] bg-[#fffaf0] p-6 text-center text-[#2b1810] shadow-2xl sm:p-8">
             <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-red-800/10 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-red-900">
               <Trophy className="h-3.5 w-3.5 text-amber-600" />{' '}
-              {victoryStats.wonWithUltimate ? 'Ultimate Finale Victory!' : 'All 10 Candles Lit!'}
+              {victoryStats.wonWithUltimate ? 'Ultimate Final Victory!' : 'All 10 Candles Lit!'}
             </div>
 
             <h2 className="font-serif-festive text-3xl font-black text-[#7f1d1d] sm:text-4xl">
@@ -620,42 +596,8 @@ export function App() {
                 <Sparkles className="h-4 w-4" /> Pick Another Hero
               </button>
             </div>
-
-            <div className="mt-3 flex flex-wrap justify-center gap-3 text-xs font-bold text-[#5c3d2e]">
-              <button
-                onClick={() => setShowMusicGuide(true)}
-                className="inline-flex items-center gap-1 underline decoration-[#d4a359] underline-offset-4 hover:text-[#7f1d1d]"
-              >
-                <Music2 className="h-3.5 w-3.5" /> MP3 Mixer &amp; Timings
-              </button>
-              <span>•</span>
-              <button
-                onClick={() => setShowQrStudio(true)}
-                className="inline-flex items-center gap-1 underline decoration-[#d4a359] underline-offset-4 hover:text-[#7f1d1d]"
-              >
-                <QrCode className="h-3.5 w-3.5" /> Customize Card &amp; Download QR
-              </button>
-            </div>
           </div>
         </div>
-      )}
-
-      {/* ================================================================= */}
-      {/* MODALS: MP3 MUSIC MIXER / TIMINGS & QR GREETING CARD STUDIO       */}
-      {/* ================================================================= */}
-      {showMusicGuide && (
-        <MusicGuideModal
-          gameTuning={gameTuning}
-          onTuningChange={setGameTuning}
-          onClose={() => setShowMusicGuide(false)}
-        />
-      )}
-      {showQrStudio && (
-        <CardQrModal
-          settings={cardSettings}
-          onChange={setCardSettings}
-          onClose={() => setShowQrStudio(false)}
-        />
       )}
     </div>
   );

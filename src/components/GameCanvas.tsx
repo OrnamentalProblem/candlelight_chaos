@@ -668,7 +668,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         addFloatingText(
           state.player.x,
           state.player.y - 60,
-          isUltimate ? '🔥 CRIMSON AFTERBURNER FRENZY! 🔥' : '🔥 FRENZY WHIRLWIND! 🔥',
+          isUltimate ? '🔥 BURNING BLOODBATH! 🔥' : '🔥 FRENZY WHIRLWIND! 🔥',
           '#fb923c',
           isUltimate ? 1.5 : 1.35
         );
@@ -2557,7 +2557,7 @@ function drawPlayer(
   const footSwing = Math.sin(player.walkCycle) * 5;
 
   // =========================================================================
-  // CHARACTER 1: MOM — Slightly rounder figure, medium-length dark blonde hair, Christmas sweater
+  // CHARACTER 1: Nora: Gemütlich, weihnachtlich gelaunt und mit festlichem Pullover
   // =========================================================================
   if (charId === 'angelic') {
     // Boots
@@ -2639,7 +2639,7 @@ function drawPlayer(
   }
 
   // =========================================================================
-  // CHARACTER 2: TEEN — Slim light blonde female figure in hoodie & baggy pants
+  // CHARACTER 2: Enna: Lang und dünn in Hoodie & weiten Hosen
   // =========================================================================
   else if (charId === 'laser') {
     // Sneakers peeking beneath baggy pants
@@ -2732,7 +2732,7 @@ function drawPlayer(
   }
 
   // =========================================================================
-  // CHARACTER 3: DAD — Bald with thick beard, black T-shirt & cargo pants
+  // CHARACTER 3: Jan: Glatze, Bart, schwarzes T-shirt & Cargohosen
   // =========================================================================
   else {
     // Sturdy boots

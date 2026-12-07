@@ -24,9 +24,9 @@ export interface GameTuningConfig {
 export const DEFAULT_GAME_TUNING: GameTuningConfig = {
   candleLightTimeSec: 0.5,
   candleSnuffTimeSec: 0.25,
-  specialWindupSec: 2.0,
+  specialWindupSec: 1.5,
   specialDurationSec: 5.5,
-  musicCrossfadeSec: 2.0,
+  musicCrossfadeSec: 1.0,
   maxSpecialUses: 3,
   ultimateVictoryDelaySec: 3.4,
 };
@@ -39,11 +39,11 @@ export const DEFAULT_GAME_TUNING: GameTuningConfig = {
  * You can also load local .mp3 files live at runtime inside the in-game Music Mixer!
  */
 export const DEFAULT_MP3_TRACKS: Record<MusicTrackId, string> = {
-  sleighbells: '',
-  angelic: '',
-  angelic_tier3: '',
-  laser: '',
-  laser_tier3: '',
-  frenzy: '',
-  frenzy_tier3: '',
+  sleighbells: '/music/ChristmasTuneCutToSize.mp3',
+  angelic: '/music/GloriaChoirShotOneBlastOne.mp3',
+  angelic_tier3: '/music/GloriaChoirShotOneBlastThree.mp3',
+  laser: '/music/HyperTechnoShotOneBlastTwo.mp3',
+  laser_tier3: '/music/HyperTechnoShotTwoCutToSize.mp3',
+  frenzy: 'music/DeathMetalShotOneBlastOne.mp3',
+  frenzy_tier3: 'music/DeathMetalShotOneBlastThree.mp3',
 };

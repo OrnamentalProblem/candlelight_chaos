@@ -43,17 +43,17 @@ export interface FamilyCardSettings {
 export const CHARACTERS: Record<CharacterId, CharacterConfig> = {
   angelic: {
     id: 'angelic',
-    defaultName: 'Mom',
+    defaultName: 'Nora',
     roleTitle: 'Cozy Christmas Angel',
     abilityName: 'Angelic Blast',
     ultimateName: 'Divine Illumination (3rd Use)',
     musicLabel: 'Christmas Choir & Cathedral Organ',
     ultimateMusicLabel: 'Apocalyptic Cathedral Choir & Mega-Organ',
-    musicBpm: 114,
+    musicBpm: 96,
     abilityShortDesc:
       'Sends luminous screen ripples blasting critters away with cathedral choir & organ.',
     ultimateShortDesc:
-      '3rd Trigger: Ignites ALL candles in divine fire, crowning every flame with a glowing halo!',
+      '3rd Trigger: Ignites ALL candles in divine fire, crowning flames with a glowing halo!',
     accentColor: '#f8d264',
     accentGlow: 'rgba(248, 210, 100, 0.55)',
     badgeBg: 'from-amber-400/25 to-yellow-600/20 border-amber-300/50 text-amber-100',
@@ -61,15 +61,15 @@ export const CHARACTERS: Record<CharacterId, CharacterConfig> = {
   },
   laser: {
     id: 'laser',
-    defaultName: 'Teen',
+    defaultName: 'Enna',
     roleTitle: 'Hoodie Laser Prodigy',
     abilityName: 'Laser Eyes',
     ultimateName: 'Wildfire Blaze (3rd Use)',
-    musicLabel: 'Drop-D Nu-Metal Heavy Riff',
+    musicLabel: 'HyperTechno Nu-Metal Riff',
     ultimateMusicLabel: 'Heavy Drop-C Nu-Metal Breakdown',
-    musicBpm: 116,
+    musicBpm: 202,
     abilityShortDesc:
-      'Twin eye-beams zap critters & ignite the entire screen border in creeping fire bit by bit.',
+      'Twin eye laser beams zap critters into submission to Nu-Metal Techno Break Down.',
     ultimateShortDesc:
       '3rd Trigger: Sparks little fires all across the parlor floor, setting every candle ablaze!',
     accentColor: '#f43f5e',
@@ -79,17 +79,17 @@ export const CHARACTERS: Record<CharacterId, CharacterConfig> = {
   },
   frenzy: {
     id: 'frenzy',
-    defaultName: 'Dad',
+    defaultName: 'Jan',
     roleTitle: 'Bearded Yule Berserker',
     abilityName: 'Frenzy',
     ultimateName: 'Crimson Afterburner (3rd Use)',
-    musicLabel: '212 BPM Thrash Metal Blast',
-    ultimateMusicLabel: '232 BPM Hyper-Thrash Shred Barrage',
-    musicBpm: 212,
+    musicLabel: '221 BPM Thrash Metal Blast',
+    ultimateMusicLabel: '221 BPM Hyper-Thrash Shred Barrage',
+    musicBpm: 221,
     abilityShortDesc:
-      'Diablo-style spinning whirlwind that shreds critters & splatters blood dripping down the screen!',
+      'Diablo-style spinning whirlwind that shreds critters to little soggy bits with Death/Thrash riffs.',
     ultimateShortDesc:
-      '3rd Trigger: Erupts ALL candles into soaring, roaring deep-red jet-afterburner flames!',
+      '3rd Trigger: Erupts ALL candles into soaring, roaring hellfire!',
     accentColor: '#fb923c',
     accentGlow: 'rgba(251, 146, 60, 0.6)',
     badgeBg: 'from-orange-500/25 to-red-700/25 border-orange-400/50 text-orange-100',
@@ -98,15 +98,15 @@ export const CHARACTERS: Record<CharacterId, CharacterConfig> = {
 };
 
 export const DEFAULT_CARD_SETTINGS: FamilyCardSettings = {
-  familyName: 'Our Family',
-  greetingHeadline: 'Merry Christmas & Happy Holidays!',
+  familyName: 'Bredehöft & Macheel',
+  greetingHeadline: 'Frohe Weihnachten & einen guten Rutsch!',
   greetingMessage:
-    'Wishing you warmth, laughter, brightly burning candles, and just the right amount of holiday metal mayhem this season!',
+    'Wir wünschen Euch Freude, hell brennende Kerzen und genau die richtige festliche Musik für die Feiertage!',
   year: '2026',
   characterNames: {
-    angelic: 'Mom',
-    laser: 'Teen',
-    frenzy: 'Dad',
+    angelic: 'Nora',
+    laser: 'Enna',
+    frenzy: 'Jan',
   },
 };
 
