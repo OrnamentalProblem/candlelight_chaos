@@ -105,6 +105,7 @@ export function App() {
   const [isMuted, setIsMuted] = useState(false);
   const [runSeed, setRunSeed] = useState(1);
   const [victoryStats, setVictoryStats] = useState<VictoryStats | null>(null);
+  const [musicReady, setMusicReady] = useState(false);
 
   const [hud, setHud] = useState<HudSnapshot>({
     litCount: 1,
@@ -127,6 +128,7 @@ export function App() {
   const touchMoveRef = useRef({ x: 0, y: 0 });
   const triggerSpecialRef = useRef(false);
   const triggerDashRef = useRef(false);
+  const musicReadyRef = useRef(false);
 
   const handleHudUpdate = useCallback((next: HudSnapshot) => {
     setHud(next);
@@ -163,6 +165,15 @@ export function App() {
       musicEngine.stop(0.1);
     };
   }, []);
+
+  // Start fetching + decoding the music as soon as the character-selection
+  // screen is up, so it's ready well before the player hits "Play".
+  useEffect(() => {
+    if (screen === 'title' && !musicReadyRef.current) {
+      musicReadyRef.current = true;
+      musicEngine.preloadAll().finally(() => setMusicReady(true));
+    }
+  }, [screen]);
 
   const activeChar = CHARACTERS[characterId];
   const musicBadge = getMusicBadgeInfo(hud.musicMode);
@@ -510,10 +521,19 @@ export function App() {
             <div className="flex flex-col items-center gap-2.5">
               <button
                 onClick={() => startGame()}
-                className="group inline-flex w-full max-w-md items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 px-8 py-4 text-base font-black text-stone-950 shadow-xl shadow-amber-500/25 transition hover:scale-[1.02] hover:brightness-105 active:scale-[0.99]"
+                disabled={!musicReady}
+                className={`group inline-flex w-full max-w-md items-center justify-center gap-3 rounded-2xl px-8 py-4 text-base font-black shadow-xl shadow-amber-500/25 transition active:scale-[0.99] ${
+                  musicReady
+                    ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 text-stone-950 hover:scale-[1.02] hover:brightness-105'
+                    : 'cursor-not-allowed bg-white/15 text-amber-100/50'
+                }`}
               >
-                <Flame className="h-5 w-5 fill-stone-950 transition group-hover:scale-110" />
-                Play as {cardSettings.characterNames[characterId]} — Turn Sound UP!
+                <Flame
+                  className={`h-5 w-5 transition group-hover:scale-110 ${musicReady ? 'fill-stone-950' : ''}`}
+                />
+                {musicReady
+                  ? `Play as ${cardSettings.characterNames[characterId]} — Turn Sound UP!`
+                  : 'Loading music…'}
               </button>
               <p className="text-center text-xs text-amber-100/60">
                 Play with <strong className="text-amber-200">WASD + SPACE</strong> or{' '}
