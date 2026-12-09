@@ -4,7 +4,6 @@ import {
   Volume2,
   VolumeX,
   Music2,
-  QrCode,
   Sparkles,
   Zap,
   RotateCcw,
@@ -16,16 +15,13 @@ import {
 import {
   CHARACTERS,
   CharacterId,
-  FamilyCardSettings,
   loadCardSettingsFromUrl,
   MusicMode,
 } from './types';
-import { DEFAULT_GAME_TUNING, GameTuningConfig } from './config/gameConfig';
+import { DEFAULT_GAME_TUNING } from './config/gameConfig';
 import { musicEngine } from './audio/MusicEngine';
 import { GameCanvas, HudSnapshot, VictoryStats } from './components/GameCanvas';
 import { CharacterAvatar } from './components/CharacterAvatar';
-import { MusicGuideModal } from './components/MusicGuideModal';
-import { CardQrModal } from './components/CardQrModal';
 import { TouchControls } from './components/TouchControls';
 
 type ScreenState = 'title' | 'playing' | 'victory';
@@ -103,14 +99,10 @@ function detectTouchDevice(): boolean {
 export function App() {
   const [screen, setScreen] = useState<ScreenState>('title');
   const [characterId, setCharacterId] = useState<CharacterId>('angelic');
-  const [cardSettings, setCardSettings] = useState<FamilyCardSettings>(() =>
-    loadCardSettingsFromUrl()
-  );
-  const [gameTuning, setGameTuning] = useState<GameTuningConfig>(DEFAULT_GAME_TUNING);
+  const cardSettings = loadCardSettingsFromUrl();
+  const gameTuning = DEFAULT_GAME_TUNING;
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() => detectTouchDevice());
   const [isMuted, setIsMuted] = useState(false);
-  const [showMusicGuide, setShowMusicGuide] = useState(false);
-  const [showQrStudio, setShowQrStudio] = useState(false);
   const [runSeed, setRunSeed] = useState(1);
   const [victoryStats, setVictoryStats] = useState<VictoryStats | null>(null);
 
@@ -174,7 +166,6 @@ export function App() {
 
   const activeChar = CHARACTERS[characterId];
   const musicBadge = getMusicBadgeInfo(hud.musicMode);
-  const isModalOpen = showMusicGuide || showQrStudio;
   const usesLeft = Math.max(0, hud.maxSpecialUses - hud.specialsUsed);
   const nextIsUltimate = hud.specialsUsed === hud.maxSpecialUses - 1;
   const spiritReady = hud.spirit >= 100 && hud.specialPhase === 'idle' && usesLeft > 0;
@@ -188,7 +179,7 @@ export function App() {
         cardSettings={cardSettings}
         gameTuning={gameTuning}
         isPlaying={screen === 'playing'}
-        isPaused={isModalOpen}
+        isPaused={false}
         onHudUpdate={handleHudUpdate}
         onVictory={handleVictory}
         touchMoveRef={touchMoveRef}
