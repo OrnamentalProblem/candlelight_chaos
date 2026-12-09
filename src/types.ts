@@ -137,29 +137,3 @@ export function loadCardSettingsFromUrl(): FamilyCardSettings {
   }
 }
 
-export function buildShareUrl(settings: FamilyCardSettings): string {
-  const url = new URL(window.location.href);
-  url.search = '';
-  if (settings.familyName !== DEFAULT_CARD_SETTINGS.familyName) {
-    url.searchParams.set('fam', settings.familyName);
-  }
-  if (settings.greetingHeadline !== DEFAULT_CARD_SETTINGS.greetingHeadline) {
-    url.searchParams.set('hl', settings.greetingHeadline);
-  }
-  if (settings.greetingMessage !== DEFAULT_CARD_SETTINGS.greetingMessage) {
-    url.searchParams.set('msg', settings.greetingMessage);
-  }
-  if (settings.year !== DEFAULT_CARD_SETTINGS.year) {
-    url.searchParams.set('yr', settings.year);
-  }
-  if (settings.characterNames.angelic !== DEFAULT_CARD_SETTINGS.characterNames.angelic) {
-    url.searchParams.set('c1', settings.characterNames.angelic);
-  }
-  if (settings.characterNames.laser !== DEFAULT_CARD_SETTINGS.characterNames.laser) {
-    url.searchParams.set('c2', settings.characterNames.laser);
-  }
-  if (settings.characterNames.frenzy !== DEFAULT_CARD_SETTINGS.characterNames.frenzy) {
-    url.searchParams.set('c3', settings.characterNames.frenzy);
-  }
-  return url.toString();
-}
