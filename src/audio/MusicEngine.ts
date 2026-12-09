@@ -23,6 +23,7 @@ class MusicEngine {
   // Custom MP3 buffers loaded from DEFAULT_MP3_TRACKS (URL-based)
   private customBuffers = new Map<MusicTrackId, { buffer: AudioBuffer; fileName: string }>();
   private staticUrlsLoaded = false;
+  private preloadPromise: Promise<void> | null = null;
 
   // Active playing / crossfading channels (MP3-backed music tracks)
   private activeChannels = new Map<MusicTrackId, ActiveTrackChannel>();
@@ -72,18 +73,37 @@ class MusicEngine {
 
     if (!this.staticUrlsLoaded) {
       this.staticUrlsLoaded = true;
-      this.preloadConfiguredMp3s();
+      this.preloadPromise = this.preloadConfiguredMp3s();
     }
 
     return this.ctx;
   }
 
-  private preloadConfiguredMp3s() {
-    (Object.entries(DEFAULT_MP3_TRACKS) as [MusicTrackId, string][]).forEach(([trackId, url]) => {
-      if (url && url.trim().length > 0) {
-        this.loadCustomTrackFromUrl(trackId, url.trim()).catch(() => {});
+  private preloadConfiguredMp3s(): Promise<void> {
+    const entries = Object.entries(DEFAULT_MP3_TRACKS) as [MusicTrackId, string][];
+    return Promise.allSettled(
+      entries.map(([trackId, url]) =>
+        url && url.trim().length > 0
+          ? this.loadCustomTrackFromUrl(trackId, url.trim())
+          : Promise.resolve()
+      )
+    ).then((results) => {
+      for (const r of results) {
+        if (r.status === 'rejected') {
+          console.warn('[MusicEngine] Failed to preload a music track:', r.reason);
+        }
       }
     });
+  }
+
+  /**
+   * Fetch and decode every configured default track up front (e.g. while the
+   * player is still on the character-selection screen) so the first play is
+   * hitch-free. Resolves once all tracks have settled, even if one failed.
+   */
+  public preloadAll(): Promise<void> {
+    this.ensureContext();
+    return this.preloadPromise ?? Promise.resolve();
   }
 
   public async loadCustomTrackFromUrl(trackId: MusicTrackId, url: string): Promise<void> {
