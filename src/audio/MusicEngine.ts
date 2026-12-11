@@ -32,6 +32,7 @@ class MusicEngine {
   private isMuted = false;
 
   private schedulerId: number | null = null;
+  private cleanupTimeoutId: number | null = null;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -165,11 +166,29 @@ class MusicEngine {
   public start(mode: MusicTrackId = 'sleighbells', fadeInSec = 0.25) {
     const ctx = this.ensureContext();
     if (!ctx) return;
+    // A stop() just before this start() may still have its delayed cleanup
+    // pending. Cancel it so it can't tear down this new session, and reuse
+    // the still-running scheduler instead of overwriting (and orphaning)
+    // its interval ID.
+    this.cancelPendingCleanup();
     if (!this.isPlaying) {
       this.isPlaying = true;
-      this.schedulerId = window.setInterval(() => this.scheduler(), 25);
+      this.ensureScheduler();
     }
     this.transitionTo(mode, fadeInSec, false);
+  }
+
+  private ensureScheduler() {
+    if (this.schedulerId === null) {
+      this.schedulerId = window.setInterval(() => this.scheduler(), 25);
+    }
+  }
+
+  private cancelPendingCleanup() {
+    if (this.cleanupTimeoutId !== null) {
+      window.clearTimeout(this.cleanupTimeoutId);
+      this.cleanupTimeoutId = null;
+    }
   }
 
   public stop(fadeOutSec = 0.2) {
@@ -192,8 +211,12 @@ class MusicEngine {
       ch.stopAtTime = now + fadeOutSec + 0.05;
     });
 
+    // Only the most recent stop() should clean up; drop any earlier
+    // pending cleanup so stale timeouts can't clear a newer session.
+    this.cancelPendingCleanup();
     const cleanupDelay = Math.ceil((fadeOutSec + 0.1) * 1000);
-    window.setTimeout(() => {
+    this.cleanupTimeoutId = window.setTimeout(() => {
+      this.cleanupTimeoutId = null;
       if (!this.isPlaying) {
         this.activeChannels.clear();
         if (this.schedulerId !== null) {
@@ -230,9 +253,8 @@ class MusicEngine {
 
     if (!this.isPlaying) {
       this.isPlaying = true;
-      if (this.schedulerId === null) {
-        this.schedulerId = window.setInterval(() => this.scheduler(), 25);
-      }
+      this.cancelPendingCleanup();
+      this.ensureScheduler();
     }
 
     const now = ctx.currentTime;
