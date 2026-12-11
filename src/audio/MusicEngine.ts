@@ -1,5 +1,5 @@
 import { CharacterId, MusicMode, MusicTrackId } from '../types';
-import { DEFAULT_MP3_TRACKS } from '../config/gameConfig';
+import { DEFAULT_MP3_TRACKS, NORA_MP3_TRACKS, ENNA_MP3_TRACKS, JAN_MP3_TRACKS } from '../config/gameConfig';
 
 function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
