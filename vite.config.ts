@@ -12,7 +12,7 @@ const repoName = 'candlelight_chaos'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), viteSingleFile()],
-  base: process.env.GITHUB_ACTIONS === 'true' ? /${repoName}/' : '/',
+  base: process.env.GITHUB_ACTIONS === 'true' ? '/${repoName}/' : '/',
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
