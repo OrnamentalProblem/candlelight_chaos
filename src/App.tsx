@@ -18,7 +18,13 @@ import {
   loadCardSettingsFromUrl,
   MusicMode,
 } from './types';
-import { DEFAULT_GAME_TUNING } from './config/gameConfig';
+import {
+  DEFAULT_GAME_TUNING,
+  DEFAULT_MP3_TRACKS,
+  NORA_MP3_TRACKS,
+  ENNA_MP3_TRACKS,
+  JAN_MP3_TRACKS,
+} from './config/gameConfig';
 import { musicEngine } from './audio/MusicEngine';
 import { GameCanvas, HudSnapshot, VictoryStats } from './components/GameCanvas';
 import { CharacterAvatar } from './components/CharacterAvatar';
@@ -106,6 +112,7 @@ export function App() {
   const [runSeed, setRunSeed] = useState(1);
   const [victoryStats, setVictoryStats] = useState<VictoryStats | null>(null);
   const [musicReady, setMusicReady] = useState(false);
+  const [characterMusicReady, setCharacterMusicReady] = useState(false);
 
   const [hud, setHud] = useState<HudSnapshot>({
     litCount: 1,
@@ -145,6 +152,13 @@ export function App() {
     setVictoryStats(null);
     setRunSeed((s) => s + 1);
     setScreen('playing');
+    setCharacterMusicReady(false);
+    const characterTracks = hero === 'angelic'
+      ? NORA_MP3_TRACKS
+      : hero === 'laser'
+      ? ENNA_MP3_TRACKS
+      : JAN_MP3_TRACKS;
+    void musicEngine.preloadAll(characterTracks).finally(() => setCharacterMusicReady(true));
     musicEngine.unlock();
     musicEngine.start('sleighbells', 0.3);
   };
@@ -171,7 +185,7 @@ export function App() {
   useEffect(() => {
     if (screen === 'title' && !musicReadyRef.current) {
       musicReadyRef.current = true;
-      musicEngine.preloadAll().finally(() => setMusicReady(true));
+      musicEngine.preloadAll(DEFAULT_MP3_TRACKS).finally(() => setMusicReady(true));
     }
   }, [screen]);
 
@@ -179,7 +193,7 @@ export function App() {
   const musicBadge = getMusicBadgeInfo(hud.musicMode);
   const usesLeft = Math.max(0, hud.maxSpecialUses - hud.specialsUsed);
   const nextIsUltimate = hud.specialsUsed === hud.maxSpecialUses - 1;
-  const spiritReady = hud.spirit >= 100 && hud.specialPhase === 'idle' && usesLeft > 0;
+  const spiritReady = characterMusicReady && hud.spirit >= 100 && hud.specialPhase === 'idle' && usesLeft > 0;
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#120d17] text-amber-50">
