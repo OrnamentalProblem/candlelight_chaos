@@ -39,17 +39,17 @@ export const DEFAULT_GAME_TUNING: GameTuningConfig = {
  * You can also load local .mp3 files live at runtime inside the in-game Music Mixer!
  */
 export const DEFAULT_MP3_TRACKS: Record<MusicTrackId, string> = {
-  sleighbells: '/music/ChristmasTuneCutToSize.mp3',
+  sleighbells: 'music/ChristmasTuneCutToSize.mp3',
 };
 export const NORA_MP3_TRACKS: Record<MusicTrackId, string> = {
-  angelic: '/music/GloriaChoirShotOneBlastOne.mp3',
-  angelic_tier3: '/music/GloriaChoirShotOneBlastThree.mp3',
+  angelic: 'music/GloriaChoirShotOneBlastOne.mp3',
+  angelic_tier3: 'music/GloriaChoirShotOneBlastThree.mp3',
 };
 export const ENNA_MP3_TRACKS: Record<MusicTrackId, string> = {
-  laser: '/music/HyperTechnoShotOneBlastTwo.mp3',
-  laser_tier3: '/music/HyperTechnoShotTwoCutToSize.mp3',
+  laser: 'music/HyperTechnoShotOneBlastTwo.mp3',
+  laser_tier3: 'music/HyperTechnoShotTwoCutToSize.mp3',
 };
 export const JAN_MP3_TRACKS: Record<MusicTrackId, string> = {
-  frenzy: '/music/DeathMetalShotOneBlastOne.mp3',
-  frenzy_tier3: '/music/DeathMetalShotOneBlastThree.mp3',
+  frenzy: 'music/DeathMetalShotOneBlastOne.mp3',
+  frenzy_tier3: 'music/DeathMetalShotOneBlastThree.mp3',
 };
