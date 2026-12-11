@@ -44,6 +44,6 @@ export const DEFAULT_MP3_TRACKS: Record<MusicTrackId, string> = {
   angelic_tier3: '/music/GloriaChoirShotOneBlastThree.mp3',
   laser: '/music/HyperTechnoShotOneBlastTwo.mp3',
   laser_tier3: '/music/HyperTechnoShotTwoCutToSize.mp3',
-  frenzy: 'music/DeathMetalShotOneBlastOne.mp3',
-  frenzy_tier3: 'music/DeathMetalShotOneBlastThree.mp3',
+  frenzy: '/music/DeathMetalShotOneBlastOne.mp3',
+  frenzy_tier3: '/music/DeathMetalShotOneBlastThree.mp3',
 };
