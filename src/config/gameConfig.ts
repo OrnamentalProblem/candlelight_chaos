@@ -46,8 +46,8 @@ export const NORA_MP3_TRACKS: Record<MusicTrackId, string> = {
   angelic_tier3: 'music/GloriaChoirShotOneBlastThree.mp3',
 };
 export const ENNA_MP3_TRACKS: Record<MusicTrackId, string> = {
-  laser: 'music/HyperTechnoShotOneBlastTwo.mp3',
-  laser_tier3: 'music/HyperTechnoShotTwoCutToSize.mp3',
+  laser: 'music/HyperTechnoShotThreeBlastOne.mp3',
+  laser_tier3: 'music/HyperTechnoShotTwoBlastThree.mp3',
 };
 export const JAN_MP3_TRACKS: Record<MusicTrackId, string> = {
   frenzy: 'music/DeathMetalShotOneBlastOne.mp3',
