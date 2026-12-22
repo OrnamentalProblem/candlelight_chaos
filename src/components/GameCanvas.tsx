@@ -153,23 +153,68 @@ interface EdgeFireNode {
   seed: number;
 }
 
+interface BloodPoint {
+  x: number;
+  y: number;
+}
+
+interface BloodSpike {
+  angle: number;
+  startDist: number;
+  length: number;
+  baseWidth: number;
+  curve: number;
+  hasTipDrop: boolean;
+  tipDropR: number;
+}
+
+interface BloodDroplet {
+  x: number;
+  y: number;
+  angle: number;
+  rx: number;
+  ry: number;
+  taper: number;
+}
+
 interface BloodDrip {
-  offsetX: number;
+  anchorX: number;
+  anchorY: number;
   len: number;
   maxLen: number;
   speed: number;
   width: number;
+  wobblePhase: number;
+  wobbleFreq: number;
+  wobbleAmp: number;
+  bulgePos: number;
 }
 
 interface BloodSplatter {
   x: number; // normalized 0..1 of viewport
   y: number;
   radius: number;
+  impactAngle: number;
   alpha: number;
   life: number;
   maxLife: number;
-  blobs: { dx: number; dy: number; r: number }[];
+  bodyPts: BloodPoint[];
+  poolPts: BloodPoint[][];
+  spikes: BloodSpike[];
+  droplets: BloodDroplet[];
   drips: BloodDrip[];
+}
+
+interface LaserBurst {
+  side: -1 | 1; // -1 = left eye, 1 = right eye
+  originX: number;
+  originY: number;
+  angle: number;
+  maxDist: number;
+  headDist: number;
+  speed: number;
+  boltLen: number;
+  hitCritterIds: number[];
 }
 
 interface FloorFire {
@@ -333,8 +378,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         edgeFireNodes: createEdgeFirePerimeter(),
         edgeFireCoverage: 0, // 0..1 grows bit-by-bit during Laser Eyes!
         edgeFireTailTimer: 0,
+        laserBursts: [] as LaserBurst[],
+        laserBurstCooldown: 0,
+        nextLaserEye: -1 as -1 | 1,
+        lastLaserEye: -1 as -1 | 1,
+        laserEyeFlashTimer: 0,
         bloodSplatters: [] as BloodSplatter[],
-        bloodSpawnCooldown: 0,
         floorFires: [] as FloorFire[],
         lastHudPush: 0,
       };
@@ -444,44 +493,224 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       state.angelicTailAlpha = Math.max(state.angelicTailAlpha, strong ? 1.0 : 0.78);
     }
 
-    function spawnBloodSplatter(count = 1) {
-      for (let k = 0; k < count; k++) {
-        // Favor outer/mid screen lens splashes so action stays readable!
-        const x = 0.06 + Math.random() * 0.88;
-        const y = 0.06 + Math.random() * 0.72;
-        const baseR = 16 + Math.random() * 28;
-        const blobs = Array.from({ length: 5 + Math.floor(Math.random() * 5) }, () => {
-          const a = Math.random() * Math.PI * 2;
-          const d = baseR * (0.4 + Math.random() * 1.15);
-          return {
-            dx: Math.cos(a) * d,
-            dy: Math.sin(a) * d,
-            r: 3 + Math.random() * (baseR * 0.45),
-          };
+    function worldToViewportNorm(wx: number, wy: number) {
+      const scale = Math.min(viewW / WORLD_W, viewH / WORLD_H);
+      const offsetX = (viewW - WORLD_W * scale) / 2;
+      const offsetY = (viewH - WORLD_H * scale) / 2;
+      return {
+        nx: (offsetX + wx * scale) / Math.max(1, viewW),
+        ny: (offsetY + wy * scale) / Math.max(1, viewH),
+      };
+    }
+
+    function createBloodSplatter(
+      normX: number,
+      normY: number,
+      impactAngle: number,
+      isPrimary: boolean
+    ): BloodSplatter {
+      const baseR = isPrimary ? 24 + Math.random() * 19 : 11 + Math.random() * 13;
+      const cosImp = Math.cos(impactAngle);
+      const sinImp = Math.sin(impactAngle);
+
+      // Build irregular multi-lobed organic body perimeter (no circles!)
+      const segCount = isPrimary ? 22 : 16;
+      const p1 = Math.random() * Math.PI * 2;
+      const p2 = Math.random() * Math.PI * 2;
+      const p3 = Math.random() * Math.PI * 2;
+      const stretch = 1.18 + Math.random() * 0.28;
+      const squash = 0.72 + Math.random() * 0.2;
+      const bodyPts: BloodPoint[] = [];
+
+      for (let i = 0; i < segCount; i++) {
+        const a = (i / segCount) * Math.PI * 2;
+        const lobe =
+          1 +
+          0.24 * Math.sin(a * 2 + p1) +
+          0.2 * Math.sin(a * 3 + p2) +
+          0.14 * Math.cos(a * 5 + p3);
+        const jagged = 0.64 + Math.random() * 0.56;
+        // Favor forward burst elongation along the impact vector
+        const align = Math.cos(a - impactAngle);
+        const dirBias = align > 0 ? 1 + align * 0.36 : 1 + align * 0.14;
+        const r = baseR * Math.max(0.42, lobe * jagged * dirBias);
+
+        // Apply slight elliptical shear aligned to impactAngle
+        const ux = Math.cos(a) * r;
+        const uy = Math.sin(a) * r;
+        const proj = ux * cosImp + uy * sinImp;
+        const perp = -ux * sinImp + uy * cosImp;
+        const sx = proj * stretch * cosImp - perp * squash * sinImp;
+        const sy = proj * stretch * sinImp + perp * squash * cosImp;
+        bodyPts.push({ x: sx, y: sy });
+      }
+
+      // Organic darker pooling pockets inside the lower/central body
+      const poolCount = isPrimary ? 2 : 1;
+      const poolPts: BloodPoint[][] = [];
+      for (let p = 0; p < poolCount; p++) {
+        const ox = (Math.random() - 0.5) * baseR * 0.45;
+        const oy = baseR * (0.04 + Math.random() * 0.22);
+        const pr = baseR * (0.32 + Math.random() * 0.22);
+        const pp1 = Math.random() * Math.PI * 2;
+        const pts: BloodPoint[] = [];
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          const rad = pr * (0.68 + 0.32 * Math.sin(a * 3 + pp1)) * (0.8 + Math.random() * 0.35);
+          pts.push({ x: ox + Math.cos(a) * rad, y: oy + Math.sin(a) * rad * 0.82 });
+        }
+        poolPts.push(pts);
+      }
+
+      // Radiating tapered cast-off spikes shooting out along impact & secondary angles
+      const spikeCount = isPrimary ? 5 + Math.floor(Math.random() * 4) : 3 + Math.floor(Math.random() * 3);
+      const spikes: BloodSpike[] = Array.from({ length: spikeCount }, (_, idx) => {
+        const biased = idx < Math.ceil(spikeCount * 0.65);
+        const angle = biased
+          ? impactAngle + (Math.random() - 0.5) * 1.95
+          : Math.random() * Math.PI * 2;
+        return {
+          angle,
+          startDist: baseR * (0.35 + Math.random() * 0.25),
+          length: baseR * (biased ? 0.9 + Math.random() * 1.45 : 0.55 + Math.random() * 0.85),
+          baseWidth: (isPrimary ? 5.5 : 3.5) + Math.random() * (baseR * 0.22),
+          curve: (Math.random() - 0.5) * baseR * 0.38,
+          hasTipDrop: Math.random() < 0.62,
+          tipDropR: (isPrimary ? 2.2 : 1.5) + Math.random() * 2.8,
+        };
+      });
+
+      // Elongated teardrop satellite droplets & fine directional mist specks
+      const dropCount = isPrimary ? 10 + Math.floor(Math.random() * 7) : 6 + Math.floor(Math.random() * 5);
+      const mistCount = isPrimary ? 12 + Math.floor(Math.random() * 9) : 8 + Math.floor(Math.random() * 7);
+      const droplets: BloodDroplet[] = [];
+
+      for (let i = 0; i < dropCount; i++) {
+        const biased = i < dropCount * 0.68;
+        const a = biased
+          ? impactAngle + (Math.random() - 0.5) * 1.85
+          : Math.random() * Math.PI * 2;
+        const dist = baseR * (biased ? 0.95 + Math.random() * 2.35 : 0.78 + Math.random() * 1.25);
+        const size = (isPrimary ? 2.6 : 1.8) + Math.random() * (baseR * 0.19);
+        const elong = 1.35 + Math.random() * 1.35;
+        droplets.push({
+          x: Math.cos(a) * dist,
+          y: Math.sin(a) * dist,
+          angle: a,
+          rx: size * elong,
+          ry: size * (0.62 + Math.random() * 0.28),
+          taper: 0.45 + Math.random() * 0.35,
         });
-        const drips: BloodDrip[] = Array.from({ length: 2 + Math.floor(Math.random() * 3) }, () => ({
-          offsetX: (Math.random() - 0.5) * baseR * 1.15,
+      }
+
+      for (let i = 0; i < mistCount; i++) {
+        const a = impactAngle + (Math.random() - 0.5) * 2.5;
+        const dist = baseR * (0.9 + Math.random() * 3.1);
+        const size = 1.0 + Math.random() * (isPrimary ? 2.2 : 1.6);
+        droplets.push({
+          x: Math.cos(a) * dist,
+          y: Math.sin(a) * dist,
+          angle: a,
+          rx: size * (1.1 + Math.random() * 1.2),
+          ry: size * (0.7 + Math.random() * 0.3),
+          taper: 0.25 + Math.random() * 0.3,
+        });
+      }
+
+      // Attach gravity drips directly to lower perimeter lobes of the actual body shape
+      const lowerCandidates = bodyPts.filter((pt) => pt.y > baseR * 0.12);
+      const dripCount = isPrimary ? 2 + Math.floor(Math.random() * 3) : 1 + Math.floor(Math.random() * 2);
+      const drips: BloodDrip[] = [];
+      for (let i = 0; i < dripCount; i++) {
+        const anchor =
+          lowerCandidates.length > 0
+            ? lowerCandidates[Math.floor(Math.random() * lowerCandidates.length)]
+            : { x: (Math.random() - 0.5) * baseR * 0.9, y: baseR * 0.45 };
+        const width = (isPrimary ? 2.8 : 2.0) + Math.random() * (isPrimary ? 3.8 : 2.2);
+        drips.push({
+          anchorX: anchor.x * (0.78 + Math.random() * 0.16),
+          anchorY: anchor.y * 0.88,
           len: 0,
-          maxLen: 90 + Math.random() * 240,
-          speed: 26 + Math.random() * 48,
-          width: 3 + Math.random() * 4.5,
-        }));
-        const life = 4.5 + Math.random() * 2.2;
-        state.bloodSplatters.push({
-          x,
-          y,
-          radius: baseR,
-          alpha: 0.88,
-          life,
-          maxLife: life,
-          blobs,
-          drips,
+          maxLen: isPrimary ? 65 + Math.random() * 185 : 28 + Math.random() * 95,
+          speed: 14 + width * 6.5 + Math.random() * 16,
+          width,
+          wobblePhase: Math.random() * Math.PI * 2,
+          wobbleFreq: 0.045 + Math.random() * 0.045,
+          wobbleAmp: 2.2 + Math.random() * 4.2,
+          bulgePos: 0.28 + Math.random() * 0.45,
         });
       }
-      // Cap splatters to keep frame rate silky smooth
-      if (state.bloodSplatters.length > 26) {
-        state.bloodSplatters.splice(0, state.bloodSplatters.length - 26);
+
+      const life = isPrimary ? 4.8 + Math.random() * 2.0 : 3.8 + Math.random() * 1.8;
+      return {
+        x: Math.max(0.05, Math.min(0.95, normX)),
+        y: Math.max(0.05, Math.min(0.78, normY)),
+        radius: baseR,
+        impactAngle,
+        alpha: isPrimary ? 0.92 : 0.82,
+        life,
+        maxLife: life,
+        bodyPts,
+        poolPts,
+        spikes,
+        droplets,
+        drips,
+      };
+    }
+
+    function spawnBloodSplatterFromWorld(
+      wx: number,
+      wy: number,
+      dirX: number,
+      dirY: number,
+      count = 2
+    ) {
+      const { nx, ny } = worldToViewportNorm(wx, wy);
+      const baseAngle = Math.atan2(dirY, dirX);
+
+      for (let k = 0; k < count; k++) {
+        const isPrimary = k === 0;
+        const spreadAngle = baseAngle + (Math.random() - 0.5) * (isPrimary ? 0.45 : 1.05);
+        const travel = isPrimary ? 0.02 + Math.random() * 0.04 : 0.06 + Math.random() * 0.11;
+        const sx = nx + Math.cos(spreadAngle) * travel;
+        const sy = ny + Math.sin(spreadAngle) * travel;
+        state.bloodSplatters.push(createBloodSplatter(sx, sy, spreadAngle, isPrimary));
       }
+
+      // Cap splatters to keep frame rate silky smooth
+      if (state.bloodSplatters.length > 24) {
+        state.bloodSplatters.splice(0, state.bloodSplatters.length - 24);
+      }
+    }
+
+    function fireLaserBurst() {
+      const side = state.nextLaserEye;
+      state.nextLaserEye = side === -1 ? 1 : -1;
+      state.lastLaserEye = side;
+      state.laserEyeFlashTimer = 0.11;
+
+      const bob = Math.abs(Math.sin(state.player.walkCycle)) * 4.5;
+      const eyeX = state.player.x + side * 4.2;
+      const eyeY = state.player.y - bob - 22;
+      const angle = state.player.aimAngle;
+      const boltLen = 205;
+
+      state.laserBursts.push({
+        side,
+        originX: eyeX,
+        originY: eyeY,
+        angle,
+        maxDist: 1080,
+        headDist: 34,
+        speed: 2550,
+        boltLen,
+        hitCritterIds: [],
+      });
+
+      // Tiny muzzle spark right on the firing eye!
+      addParticles(eyeX, eyeY, 2, '#fff1f2', 'star', 35, 110, 2, 4, 0.14);
+      addParticles(eyeX, eyeY, 1, '#f43f5e', 'circle', 25, 85, 2, 3.5, 0.16);
+      state.screenShake = Math.max(state.screenShake, 1.8);
     }
 
     function lightCandle(candle: Candle, flameStyle: CandleFlameStyle = 'normal', silent = false) {
@@ -631,6 +860,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         });
         state.edgeFireCoverage = Math.max(state.edgeFireCoverage, 0.12);
         state.edgeFireTailTimer = 3.2;
+        state.laserBurstCooldown = 0;
+        state.nextLaserEye = -1;
         addParticles(state.player.x, state.player.y - 10, 26, '#f43f5e', 'star', 80, 260, 4, 7, 0.65);
 
         if (isUltimate) {
@@ -672,8 +903,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           '#fb923c',
           isUltimate ? 1.5 : 1.35
         );
-        // Immediate crimson blood splatters bursting onto the screen!
-        spawnBloodSplatter(isUltimate ? 11 : 6);
         state.shockwaves.push({
           x: state.player.x,
           y: state.player.y,
@@ -688,7 +917,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           // 3RD USE: All candles erupt into soaring deep-red jet afterburner flames!
           state.candles.forEach((c) => lightCandle(c, 'afterburner', true));
           state.critters.forEach((cr) => {
+            if (cr.hp <= 0) return;
+            const dx = cr.x - state.player.x;
+            const dy = cr.y - state.player.y;
+            const dist = Math.hypot(dx, dy) || 1;
             cr.hp -= 10;
+            spawnBloodSplatterFromWorld(cr.x, cr.y, dx / dist, dy / dist, 2);
           });
           musicEngine.playCandleLight(state.candles.length, state.candles.length);
         }
@@ -1023,54 +1257,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           state.edgeFireCoverage = Math.min(1, state.edgeFireCoverage + dt * 0.24);
           state.edgeFireTailTimer = 3.2;
 
-          const beamLen = 960;
-          const bx1 = state.player.x;
-          const by1 = state.player.y - 18;
-          const bx2 = bx1 + Math.cos(state.player.aimAngle) * beamLen;
-          const by2 = by1 + Math.sin(state.player.aimAngle) * beamLen;
-
-          // Scorch critters hit by twin beams!
-          state.critters.forEach((cr) => {
-            const d = distPointToSegment(cr.x, cr.y, bx1, by1, bx2, by2);
-            if (d < 40) {
-              const ang = state.player.aimAngle;
-              cr.vx = Math.cos(ang) * 540;
-              cr.vy = Math.sin(ang) * 540;
-              cr.stunTimer = 1.15;
-              cr.snuffingCandleId = null;
-              cr.flashTimer = 0.16;
-              cr.hp -= dt * 9.0;
-              state.screenShake = Math.max(state.screenShake, 3.8);
-              if (Math.random() < 0.65) {
-                addParticles(cr.x, cr.y, 2, '#f43f5e', 'star', 70, 210, 3, 6, 0.35);
-                addParticles(cr.x, cr.y, 1, '#fb923c', 'circle', 60, 180, 2, 5, 0.3);
-              }
-            }
-          });
-
-          if (Math.random() < 0.55) {
-            const dist = 40 + Math.random() * 440;
-            addParticles(
-              bx1 + Math.cos(state.player.aimAngle) * dist,
-              by1 + Math.sin(state.player.aimAngle) * dist,
-              1,
-              Math.random() < 0.5 ? '#fb7185' : '#fb923c',
-              'circle',
-              20,
-              90,
-              2,
-              4,
-              0.24
-            );
+          // Fire short alternating laser bursts from left/right eye!
+          state.laserBurstCooldown -= dt;
+          if (state.laserBurstCooldown <= 0) {
+            state.laserBurstCooldown = 0.145;
+            fireLaserBurst();
           }
         } else if (charId === 'frenzy') {
-          // Periodic fresh blood splatters across the screen while berserking!
-          state.bloodSpawnCooldown -= dt;
-          if (state.bloodSpawnCooldown <= 0) {
-            state.bloodSpawnCooldown = 0.58;
-            spawnBloodSplatter(1);
-          }
-
           const whirlRadius = 120;
           if (Math.random() < 0.85) {
             const ang = state.time * 18 + Math.random() * 2;
@@ -1091,18 +1284,21 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           }
 
           state.critters.forEach((cr) => {
+            if (cr.hp <= 0) return;
             const dx = cr.x - state.player.x;
             const dy = cr.y - state.player.y;
             const dist = Math.hypot(dx, dy) || 1;
             if (dist < whirlRadius + 18) {
-              cr.vx = (dx / dist) * 700;
-              cr.vy = (dy / dist) * 700;
+              const nx = dx / dist;
+              const ny = dy / dist;
+              cr.vx = nx * 700;
+              cr.vy = ny * 700;
               cr.stunTimer = 1.4;
               cr.snuffingCandleId = null;
               cr.flashTimer = 0.2;
               cr.hp -= 10;
               state.screenShake = Math.max(state.screenShake, 8.5);
-              spawnBloodSplatter(2);
+              spawnBloodSplatterFromWorld(cr.x, cr.y, nx, ny, 2);
             }
           });
         }
@@ -1155,6 +1351,64 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           if (node.intensity <= 0.01) node.ignited = false;
         }
       });
+
+      // 2.5 Alternating Laser Eye Bursts (keep flying cleanly even after special ends!)
+      state.laserEyeFlashTimer = Math.max(0, state.laserEyeFlashTimer - dt);
+      for (let i = state.laserBursts.length - 1; i >= 0; i--) {
+        const b = state.laserBursts[i];
+        const prevHead = b.headDist;
+        b.headDist += b.speed * dt;
+        const tailDist = Math.max(0, b.headDist - b.boltLen);
+        const sweepTail = Math.max(0, prevHead - b.boltLen);
+        const endDist = Math.min(b.maxDist, b.headDist);
+
+        if (tailDist >= b.maxDist) {
+          state.laserBursts.splice(i, 1);
+          continue;
+        }
+
+        const cosA = Math.cos(b.angle);
+        const sinA = Math.sin(b.angle);
+        const sx = b.originX + cosA * sweepTail;
+        const sy = b.originY + sinA * sweepTail;
+        const ex = b.originX + cosA * endDist;
+        const ey = b.originY + sinA * endDist;
+
+        // Check critter hits along the moving bolt segment (once per critter per burst)
+        state.critters.forEach((cr) => {
+          if (cr.hp <= 0 || b.hitCritterIds.includes(cr.id)) return;
+          const d = distPointToSegment(cr.x, cr.y, sx, sy, ex, ey);
+          if (d < 36) {
+            b.hitCritterIds.push(cr.id);
+            cr.vx = cosA * 520;
+            cr.vy = sinA * 520;
+            cr.stunTimer = Math.max(cr.stunTimer, 1.15);
+            cr.snuffingCandleId = null;
+            cr.flashTimer = 0.16;
+            cr.hp -= 1;
+            state.screenShake = Math.max(state.screenShake, 3.6);
+            addParticles(cr.x, cr.y, 6, '#f43f5e', 'star', 70, 210, 3, 6, 0.32);
+            addParticles(cr.x, cr.y, 4, '#fb923c', 'circle', 60, 180, 2, 5, 0.28);
+            addParticles(cr.x, cr.y, 2, '#fff1f2', 'star', 45, 130, 2.5, 4.5, 0.2);
+          }
+        });
+
+        // Trailing plasma spark occasionally shed from the bolt head
+        if (Math.random() < 0.35) {
+          addParticles(
+            b.originX + cosA * endDist,
+            b.originY + sinA * endDist,
+            1,
+            Math.random() < 0.5 ? '#fb7185' : '#fb923c',
+            'circle',
+            18,
+            85,
+            1.8,
+            3.6,
+            0.22
+          );
+        }
+      }
 
       // 3. Frenzy Blood Splatters Running Down Screen!
       for (let i = state.bloodSplatters.length - 1; i >= 0; i--) {
@@ -1244,8 +1498,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           state.banishedCount++;
           musicEngine.playCritterBonk(charId);
           if (charId === 'frenzy') {
-            addParticles(cr.x, cr.y, 18, '#dc2626', 'circle', 80, 260, 4, 8, 0.75);
-            addParticles(cr.x, cr.y, 8, '#ef4444', 'confetti', 60, 200, 4, 7, 0.7);
+            addParticles(cr.x, cr.y, 18, '#7a0a10', 'circle', 80, 260, 3.5, 7, 0.75);
+            addParticles(cr.x, cr.y, 8, '#4e0509', 'confetti', 60, 200, 3.5, 6.5, 0.7);
           } else if (charId === 'laser') {
             addParticles(cr.x, cr.y, 16, '#f43f5e', 'star', 70, 240, 3, 7, 0.6);
             addParticles(cr.x, cr.y, 10, '#fb923c', 'circle', 60, 190, 3, 6, 0.55);
@@ -1517,6 +1771,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             state.windupTimer,
             propsRef.current.gameTuning.specialWindupSec,
             state.isCurrentSpecialUltimate,
+            state.lastLaserEye,
+            state.laserEyeFlashTimer,
             state.time
           ),
       });
@@ -1526,6 +1782,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
       if (state.specialPhase === 'active') {
         drawSpecialEffects(ctx!, state.player, propsRef.current.characterId, state.time);
+      }
+
+      if (state.laserBursts.length > 0) {
+        drawLaserBursts(ctx!, state.laserBursts);
       }
 
       drawParticles(ctx!, state.particles);
@@ -1736,6 +1996,70 @@ function drawFullScreenEdgeFire(
   ctx.restore();
 }
 
+function traceSmoothClosedPath(ctx: CanvasRenderingContext2D, pts: BloodPoint[], scale = 1) {
+  const n = pts.length;
+  if (n < 3) return;
+  const startMx = (pts[n - 1].x + pts[0].x) * 0.5 * scale;
+  const startMy = (pts[n - 1].y + pts[0].y) * 0.5 * scale;
+  ctx.beginPath();
+  ctx.moveTo(startMx, startMy);
+  for (let i = 0; i < n; i++) {
+    const cur = pts[i];
+    const next = pts[(i + 1) % n];
+    const mx = (cur.x + next.x) * 0.5 * scale;
+    const my = (cur.y + next.y) * 0.5 * scale;
+    ctx.quadraticCurveTo(cur.x * scale, cur.y * scale, mx, my);
+  }
+  ctx.closePath();
+}
+
+function traceBloodSpike(ctx: CanvasRenderingContext2D, sp: BloodSpike, scale: number) {
+  const dx = Math.cos(sp.angle);
+  const dy = Math.sin(sp.angle);
+  const px = -dy;
+  const py = dx;
+  const start = sp.startDist * scale;
+  const len = sp.length * scale;
+  const baseHalfW = sp.baseWidth * 0.5 * scale;
+  const curve = sp.curve * scale;
+  const tipHalfW = sp.hasTipDrop ? Math.max(0.8, sp.tipDropR * 0.45 * scale) : 0.45;
+
+  const sx = dx * start;
+  const sy = dy * start;
+  const mx = dx * (start + len * 0.48) + px * curve * 0.45;
+  const my = dy * (start + len * 0.48) + py * curve * 0.45;
+  const tx = dx * (start + len) + px * curve;
+  const ty = dy * (start + len) + py * curve;
+
+  ctx.beginPath();
+  ctx.moveTo(sx - px * baseHalfW, sy - py * baseHalfW);
+  ctx.quadraticCurveTo(mx - px * baseHalfW * 0.32, my - py * baseHalfW * 0.32, tx - px * tipHalfW, ty - py * tipHalfW);
+  ctx.quadraticCurveTo(
+    tx + dx * (sp.hasTipDrop ? sp.tipDropR * scale : 2 * scale),
+    ty + dy * (sp.hasTipDrop ? sp.tipDropR * scale : 2 * scale),
+    tx + px * tipHalfW,
+    ty + py * tipHalfW
+  );
+  ctx.quadraticCurveTo(mx + px * baseHalfW * 0.32, my + py * baseHalfW * 0.32, sx + px * baseHalfW, sy + py * baseHalfW);
+  ctx.closePath();
+}
+
+function traceBloodDroplet(ctx: CanvasRenderingContext2D, d: BloodDroplet, scale: number) {
+  const rx = d.rx * scale;
+  const ry = d.ry * scale;
+  const tailLen = rx * (1 + d.taper * 0.38);
+
+  ctx.save();
+  ctx.translate(d.x * scale, d.y * scale);
+  ctx.rotate(d.angle);
+  ctx.beginPath();
+  ctx.moveTo(-tailLen, 0);
+  ctx.bezierCurveTo(-rx * 0.35, -ry * 0.55, rx * 0.25, -ry * 1.12, rx, 0);
+  ctx.bezierCurveTo(rx * 0.25, ry * 1.12, -rx * 0.35, ry * 0.55, -tailLen, 0);
+  ctx.closePath();
+  ctx.restore();
+}
+
 function drawFullScreenBloodSplatters(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -1743,59 +2067,236 @@ function drawFullScreenBloodSplatters(
   splatters: BloodSplatter[]
 ) {
   if (splatters.length === 0) return;
+  const sizeScale = Math.max(0.75, Math.min(1.25, Math.min(w, h) / 720));
 
   ctx.save();
   splatters.forEach((sp) => {
     // Smooth fade out during the last 1.6s of life
     const fade = Math.min(1, sp.life / 1.6) * sp.alpha;
     if (fade <= 0.01) return;
+
     const cx = sp.x * w;
     const cy = sp.y * h;
+    const r = sp.radius * sizeScale;
 
+    ctx.save();
+    ctx.translate(cx, cy);
     ctx.globalAlpha = fade;
-    // Deep glossy crimson blood color
-    ctx.fillStyle = '#991b1b';
 
-    // Running gravity drips streaming down the screen!
+    // 1. Subtle liquid refraction shadow under splash so it reads on top of the dark rug & wood
+    ctx.save();
+    ctx.translate(0, 2.2 * sizeScale);
+    ctx.fillStyle = 'rgba(20, 0, 2, 0.42)';
+    traceSmoothClosedPath(ctx, sp.bodyPts, sizeScale);
+    ctx.fill();
+    sp.spikes.forEach((spike) => {
+      traceBloodSpike(ctx, spike, sizeScale);
+      ctx.fill();
+    });
+    ctx.restore();
+
+    // Rich deep oxblood-crimson radial gradient (darker pooled meniscus rim, translucent ruby-crimson lit core)
+    const bodyGrad = ctx.createRadialGradient(-r * 0.28, -r * 0.28, r * 0.08, r * 0.05, r * 0.08, r * 1.85);
+    bodyGrad.addColorStop(0, 'rgba(148, 12, 18, 0.91)');
+    bodyGrad.addColorStop(0.5, 'rgba(98, 6, 11, 0.95)');
+    bodyGrad.addColorStop(1, 'rgba(46, 2, 6, 0.98)');
+
+    // 2. Meandering gravity drips attached to actual lower body lobes (drawn under body fill so they join seamlessly!)
     sp.drips.forEach((d) => {
       if (d.len < 2) return;
-      const dx = cx + d.offsetX;
+      const len = d.len * sizeScale;
+      const baseW = d.width * sizeScale;
+      const ax = d.anchorX * sizeScale;
+      const ay = d.anchorY * sizeScale;
+      const steps = Math.max(6, Math.min(20, Math.ceil(len / 12)));
+      const leftEdge: BloodPoint[] = [];
+      const rightEdge: BloodPoint[] = [];
+      let endX = ax;
+      let endY = ay + len;
+
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const y = ay + t * len;
+        const sway =
+          Math.sin(t * d.len * d.wobbleFreq + d.wobblePhase) *
+          d.wobbleAmp *
+          sizeScale *
+          Math.min(1, t * 2.2);
+        const x = ax + sway;
+        // Surface-tension bulge along the trail + tapered neck + swollen drip tip
+        const bulge = Math.exp(-Math.pow((t - d.bulgePos) / 0.1, 2)) * baseW * 0.16;
+        const neckFactor =
+          t < 0.18
+            ? 0.68 - (t / 0.18) * 0.34
+            : 0.34 + Math.max(0, (t - 0.82) / 0.18) * 0.24;
+        const hw = Math.max(0.75, baseW * neckFactor + bulge);
+        leftEdge.push({ x: x - hw, y });
+        rightEdge.push({ x: x + hw, y });
+        if (s === steps) {
+          endX = x;
+          endY = y;
+        }
+      }
+
+      const tipR = Math.max(1.8, baseW * 0.68);
+      const dripGrad = ctx.createLinearGradient(ax - baseW, ay, ax + baseW, endY);
+      dripGrad.addColorStop(0, '#5a0408');
+      dripGrad.addColorStop(0.55, '#82080f');
+      dripGrad.addColorStop(1, '#410205');
+
+      ctx.fillStyle = dripGrad;
       ctx.beginPath();
-      ctx.moveTo(dx - d.width * 0.55, cy);
-      ctx.lineTo(dx - d.width * 0.3, cy + d.len);
-      ctx.arc(dx, cy + d.len, d.width * 0.65, Math.PI, 0, true);
-      ctx.lineTo(dx + d.width * 0.55, cy);
+      ctx.moveTo(leftEdge[0].x, leftEdge[0].y);
+      for (let s = 1; s < leftEdge.length; s++) {
+        ctx.lineTo(leftEdge[s].x, leftEdge[s].y);
+      }
+      ctx.arc(endX, endY + tipR * 0.35, tipR, Math.PI, 0, true);
+      for (let s = rightEdge.length - 1; s >= 0; s--) {
+        ctx.lineTo(rightEdge[s].x, rightEdge[s].y);
+      }
       ctx.closePath();
       ctx.fill();
 
-      // Glossy specular wet streak highlight on each blood drip
-      ctx.fillStyle = 'rgba(248, 113, 113, 0.32)';
-      ctx.fillRect(dx - d.width * 0.18, cy + 4, d.width * 0.25, Math.max(0, d.len - 6));
-      ctx.fillStyle = '#991b1b';
+      // Subtle dark meniscus outline for wet thickness
+      ctx.strokeStyle = 'rgba(34, 1, 4, 0.45)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      // Crisp thin specular wet highlight along the drip trail & bottom bead
+      if (len > 14) {
+        ctx.strokeStyle = 'rgba(255, 240, 236, 0.38)';
+        ctx.lineWidth = Math.max(0.8, baseW * 0.2);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        const startIdx = Math.min(leftEdge.length - 1, 1);
+        const endIdx = Math.max(startIdx, leftEdge.length - 2);
+        ctx.moveTo(leftEdge[startIdx].x + baseW * 0.26, leftEdge[startIdx].y + 2);
+        for (let s = startIdx + 1; s <= endIdx; s++) {
+          ctx.lineTo(leftEdge[s].x + baseW * 0.24, leftEdge[s].y);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255, 244, 240, 0.52)';
+      ctx.lineWidth = Math.max(0.9, baseW * 0.22);
+      ctx.beginPath();
+      ctx.arc(endX, endY + tipR * 0.35, tipR * 0.62, Math.PI * 0.58, Math.PI * 0.98);
+      ctx.stroke();
     });
 
-    // Main splatter body
-    ctx.beginPath();
-    ctx.arc(cx, cy, sp.radius, 0, Math.PI * 2);
+    // 3. Outer dark meniscus rim behind spikes + body so the entire silhouette unifies with zero seam lines!
+    ctx.strokeStyle = 'rgba(36, 1, 4, 0.62)';
+    ctx.lineWidth = 2.4 * sizeScale;
+    ctx.lineJoin = 'round';
+    sp.spikes.forEach((spike) => {
+      traceBloodSpike(ctx, spike, sizeScale);
+      ctx.stroke();
+      if (spike.hasTipDrop) {
+        const dx = Math.cos(spike.angle);
+        const dy = Math.sin(spike.angle);
+        const px = -dy;
+        const py = dx;
+        const dist = (spike.startDist + spike.length + spike.tipDropR * 0.55) * sizeScale;
+        const beadR = spike.tipDropR * sizeScale;
+        const bx = dx * dist + px * spike.curve * sizeScale;
+        const by = dy * dist + py * spike.curve * sizeScale;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, beadR * 1.18, beadR * 0.85, spike.angle, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    });
+    traceSmoothClosedPath(ctx, sp.bodyPts, sizeScale);
+    ctx.stroke();
+
+    // 4. Radiating tapered impact spikes & cast-off fingers
+    ctx.fillStyle = bodyGrad;
+    sp.spikes.forEach((spike) => {
+      traceBloodSpike(ctx, spike, sizeScale);
+      ctx.fill();
+      if (spike.hasTipDrop) {
+        const dx = Math.cos(spike.angle);
+        const dy = Math.sin(spike.angle);
+        const px = -dy;
+        const py = dx;
+        const dist = (spike.startDist + spike.length + spike.tipDropR * 0.55) * sizeScale;
+        const beadR = spike.tipDropR * sizeScale;
+        const bx = dx * dist + px * spike.curve * sizeScale;
+        const by = dy * dist + py * spike.curve * sizeScale;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, beadR * 1.18, beadR * 0.85, spike.angle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    // 5. Irregular multi-lobed main splash body (continuous over spike bases & drip anchors!)
+    traceSmoothClosedPath(ctx, sp.bodyPts, sizeScale);
+    ctx.fillStyle = bodyGrad;
     ctx.fill();
 
-    // Organic satellite droplets
-    sp.blobs.forEach((b) => {
-      ctx.beginPath();
-      ctx.arc(cx + b.dx, cy + b.dy, b.r, 0, Math.PI * 2);
+    // 6. Darker thicker pooled interior pockets (organic shapes, no circles!)
+    ctx.fillStyle = 'rgba(42, 2, 5, 0.48)';
+    sp.poolPts.forEach((pool) => {
+      traceSmoothClosedPath(ctx, pool, sizeScale);
       ctx.fill();
     });
 
-    // Darker coagulated center & wet lens shine
-    ctx.fillStyle = '#7f1d1d';
-    ctx.beginPath();
-    ctx.arc(cx + sp.radius * 0.1, cy + sp.radius * 0.1, sp.radius * 0.62, 0, Math.PI * 2);
-    ctx.fill();
+    // 7. Elongated teardrop satellite droplets & fine directional mist
+    sp.droplets.forEach((d) => {
+      const distRatio = Math.min(1, Math.hypot(d.x, d.y) / (sp.radius * 3.0));
+      // Finer outer mist reads slightly brighter translucent ruby-crimson
+      ctx.fillStyle =
+        distRatio > 0.58
+          ? 'rgba(138, 12, 18, 0.84)'
+          : distRatio > 0.28
+          ? 'rgba(104, 7, 12, 0.92)'
+          : 'rgba(68, 4, 8, 0.95)';
+      traceBloodDroplet(ctx, d, sizeScale);
+      ctx.fill();
 
-    ctx.fillStyle = 'rgba(254, 202, 202, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(cx - sp.radius * 0.3, cy - sp.radius * 0.3, sp.radius * 0.28, sp.radius * 0.14, -0.5, 0, Math.PI * 2);
-    ctx.fill();
+      // Tiny crisp wet glint aligned to the droplet's local frame
+      if (d.rx > 4.2) {
+        ctx.save();
+        ctx.translate(d.x * sizeScale, d.y * sizeScale);
+        ctx.rotate(d.angle);
+        ctx.fillStyle = 'rgba(255, 244, 240, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(
+          d.rx * 0.14 * sizeScale,
+          -d.ry * 0.34 * sizeScale,
+          d.rx * 0.28 * sizeScale,
+          d.ry * 0.16 * sizeScale,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+
+    // 8. Crisp curved glass-meniscus specular glints along upper-left lobes of main body
+    if (sp.bodyPts.length >= 6) {
+      ctx.strokeStyle = 'rgba(255, 244, 240, 0.44)';
+      ctx.lineWidth = Math.max(1.1, 1.7 * sizeScale);
+      ctx.lineCap = 'round';
+      for (let i = 0; i < sp.bodyPts.length; i++) {
+        const cur = sp.bodyPts[i];
+        const next = sp.bodyPts[(i + 1) % sp.bodyPts.length];
+        // Pick segments facing upper-left (classic overhead glass reflection)
+        if (cur.y < -sp.radius * 0.18 && cur.x < sp.radius * 0.15 && i % 2 === 0) {
+          ctx.beginPath();
+          ctx.moveTo(cur.x * 0.76 * sizeScale, cur.y * 0.76 * sizeScale);
+          ctx.quadraticCurveTo(
+            ((cur.x + next.x) * 0.5) * 0.8 * sizeScale,
+            ((cur.y + next.y) * 0.5) * 0.8 * sizeScale,
+            next.x * 0.72 * sizeScale,
+            next.y * 0.72 * sizeScale
+          );
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.restore();
   });
   ctx.restore();
 }
@@ -2446,6 +2947,8 @@ function drawPlayer(
   windupTimer: number,
   windupDuration: number,
   isUltimate: boolean,
+  lastLaserEye: -1 | 1,
+  laserEyeFlashTimer: number,
   time: number
 ) {
   const cfg = CHARACTERS[charId];
@@ -2707,20 +3210,40 @@ function drawPlayer(
     ctx.roundRect(9, -26, 4, 21, 2);
     ctx.fill();
 
-    // Eyes (glowing crimson lasers during windup/active!)
+    // Eyes (alternating flaring crimson eye bursts during active, both glowing during windup!)
     if (specialActive || isWindup) {
-      ctx.fillStyle = '#f43f5e';
-      ctx.shadowColor = '#f43f5e';
-      ctx.shadowBlur = 10;
-      ctx.beginPath();
-      ctx.arc(-4.2, -22, 2.8, 0, Math.PI * 2);
-      ctx.arc(4.2, -22, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff1f2';
-      ctx.beginPath();
-      ctx.arc(-4.2, -22, 1.2, 0, Math.PI * 2);
-      ctx.arc(4.2, -22, 1.2, 0, Math.PI * 2);
-      ctx.fill();
+      const flashAlpha = specialActive ? Math.min(1, laserEyeFlashTimer / 0.11) : 0;
+      ([-1, 1] as const).forEach((side) => {
+        const ex = side * 4.2;
+        const ey = -22;
+        const isFiringEye = specialActive && side === lastLaserEye && flashAlpha > 0.05;
+        const rOuter = isFiringEye ? 3.2 + flashAlpha * 2.0 : specialActive ? 2.5 : 2.8;
+
+        ctx.fillStyle = isFiringEye ? '#ff2d55' : '#f43f5e';
+        ctx.shadowColor = '#f43f5e';
+        ctx.shadowBlur = isFiringEye ? 18 : specialActive ? 7 : 10;
+        ctx.beginPath();
+        ctx.arc(ex, ey, rOuter, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fff1f2';
+        ctx.beginPath();
+        ctx.arc(ex, ey, isFiringEye ? 1.8 + flashAlpha * 0.9 : 1.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp mini cross-flare on the eye that just fired!
+        if (isFiringEye) {
+          const flareLen = 7 + flashAlpha * 7;
+          ctx.strokeStyle = `rgba(255, 241, 242, ${0.85 * flashAlpha})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ex - flareLen, ey);
+          ctx.lineTo(ex + flareLen, ey);
+          ctx.moveTo(ex, ey - flareLen * 0.75);
+          ctx.lineTo(ex, ey + flareLen * 0.75);
+          ctx.stroke();
+        }
+      });
       ctx.shadowBlur = 0;
     } else {
       ctx.fillStyle = '#1e293b';
@@ -2837,39 +3360,6 @@ function drawSpecialEffects(
       ctx.closePath();
       ctx.fill();
     }
-  } else if (charId === 'laser') {
-    const bx = player.x;
-    const by = player.y - 22;
-    const len = 980;
-    const ex = bx + Math.cos(player.aimAngle) * len;
-    const ey = by + Math.sin(player.aimAngle) * len;
-    const perpX = -Math.sin(player.aimAngle) * 4.5;
-    const perpY = Math.cos(player.aimAngle) * 4.5;
-    const pulse = 1 + 0.2 * Math.sin(time * 40);
-
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(244, 63, 94, 0.4)';
-    ctx.lineWidth = 30 * pulse;
-    ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
-
-    [-1, 1].forEach((side) => {
-      ctx.strokeStyle = '#fb7185';
-      ctx.lineWidth = 8 * pulse;
-      ctx.beginPath();
-      ctx.moveTo(bx + perpX * side, by + perpY * side);
-      ctx.lineTo(ex + perpX * side * 1.4, ey + perpY * side * 1.4);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#fff1f2';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(bx + perpX * side, by + perpY * side);
-      ctx.lineTo(ex + perpX * side * 1.4, ey + perpY * side * 1.4);
-      ctx.stroke();
-    });
   } else if (charId === 'frenzy') {
     ctx.translate(player.x, player.y);
     for (let r = 0; r < 3; r++) {
@@ -2883,6 +3373,75 @@ function drawSpecialEffects(
       ctx.restore();
     }
   }
+  ctx.restore();
+}
+
+function drawLaserBursts(ctx: CanvasRenderingContext2D, bursts: LaserBurst[]) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+
+  bursts.forEach((b) => {
+    const tailDist = Math.max(0, b.headDist - b.boltLen);
+    const endDist = Math.min(b.maxDist, b.headDist);
+    if (endDist <= tailDist + 1) return;
+
+    const cosA = Math.cos(b.angle);
+    const sinA = Math.sin(b.angle);
+    const sx = b.originX + cosA * tailDist;
+    const sy = b.originY + sinA * tailDist;
+    const ex = b.originX + cosA * endDist;
+    const ey = b.originY + sinA * endDist;
+
+    // 1. Soft crimson outer glow tapering from bright leading head to fading tail
+    const glowGrad = ctx.createLinearGradient(sx, sy, ex, ey);
+    glowGrad.addColorStop(0, 'rgba(244, 63, 94, 0)');
+    glowGrad.addColorStop(0.55, 'rgba(244, 63, 94, 0.35)');
+    glowGrad.addColorStop(1, 'rgba(244, 63, 94, 0.68)');
+    ctx.strokeStyle = glowGrad;
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    // 2. Crisp vibrant rose laser body
+    const bodyGrad = ctx.createLinearGradient(sx, sy, ex, ey);
+    bodyGrad.addColorStop(0, 'rgba(251, 113, 133, 0)');
+    bodyGrad.addColorStop(0.35, 'rgba(251, 113, 133, 0.9)');
+    bodyGrad.addColorStop(1, '#ff4d6d');
+    ctx.strokeStyle = bodyGrad;
+    ctx.lineWidth = 7.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    // 3. Hot white-pink core streak
+    const coreGrad = ctx.createLinearGradient(sx, sy, ex, ey);
+    coreGrad.addColorStop(0, 'rgba(255, 241, 242, 0)');
+    coreGrad.addColorStop(0.45, 'rgba(255, 241, 242, 0.85)');
+    coreGrad.addColorStop(1, '#ffffff');
+    ctx.strokeStyle = coreGrad;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    // 4. Leading tip energy flare
+    if (endDist < b.maxDist) {
+      const tipGlow = ctx.createRadialGradient(ex, ey, 1, ex, ey, 14);
+      tipGlow.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      tipGlow.addColorStop(0.4, 'rgba(244, 63, 94, 0.65)');
+      tipGlow.addColorStop(1, 'rgba(244, 63, 94, 0)');
+      ctx.fillStyle = tipGlow;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+
   ctx.restore();
 }
 
